@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OKR 目標管理</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen p-4">
+<div class="max-w-3xl mx-auto">
+  <h1 class="text-2xl font-bold text-blue-400 mb-2">OKR 目標管理</h1>
+  <p class="text-gray-400 text-sm mb-6">Objectives & Key Results で目標達成率を可視化</p>
+
+  <div class="bg-gray-800 rounded-xl p-4 mb-4">
+    <h2 class="font-semibold text-blue-300 mb-3">新しいOKRを追加</h2>
+    <div class="space-y-3">
+      <div>
+        <label class="text-sm text-gray-400" for="objInput">Objective（目標）</label>
+        <input id="objInput" type="text" class="w-full bg-gray-700 rounded px-3 py-2 mt-1" placeholder="例: Q3売上目標を達成する">
+      </div>
+      <div id="krInputs" class="space-y-2">
+        <label class="text-sm text-gray-400">Key Results</label>
+        <div class="flex gap-2">
+          <input type="text" class="kr-name flex-1 bg-gray-700 rounded px-3 py-2" placeholder="KR 1: 例 新規顧客20社獲得">
+          <input type="number" class="kr-weight w-20 bg-gray-700 rounded px-3 py-2" placeholder="比重" value="1" min="1" max="10">
+        </div>
+        <div class="flex gap-2">
+          <input type="text" class="kr-name flex-1 bg-gray-700 rounded px-3 py-2" placeholder="KR 2">
+          <input type="number" class="kr-weight w-20 bg-gray-700 rounded px-3 py-2" placeholder="比重" value="1" min="1" max="10">
+        </div>
+        <div class="flex gap-2">
+          <input type="text" class="kr-name flex-1 bg-gray-700 rounded px-3 py-2" placeholder="KR 3">
+          <input type="number" class="kr-weight w-20 bg-gray-700 rounded px-3 py-2" placeholder="比重" value="1" min="1" max="10">
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="addKrInput()" class="text-sm bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded transition" aria-label="KR行を追加">+ KR追加</button>
+        <button onclick="addOKR()" class="flex-1 bg-blue-600 hover:bg-blue-500 font-bold py-2 rounded transition" aria-label="OKRを保存">OKRを追加</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="okrList" class="space-y-4"></div>
+</div>
+
+<script>
+let okrs = JSON.parse(localStorage.getItem('okr_data') || '[]');
+
+function addKrInput() {
+  const container = document.getElementById('krInputs');
+  const n = container.querySelectorAll('.flex.gap-2').length + 1;
+  const div = document.createElement('div');
+  div.className = 'flex gap-2';
+  div.innerHTML = `<input type="text" class="kr-name flex-1 bg-gray-700 rounded px-3 py-2" placeholder="KR ${n}">
+    <input type="number" class="kr-weight w-20 bg-gray-700 rounded px-3 py-2" placeholder="比重" value="1" min="1" max="10">`;
+  container.appendChild(div);
+}
+
+function addOKR() {
+  const obj = document.getElementById('objInput').value.trim();
+  if (!obj) { alert('Objectiveを入力してください'); return; }
+  const names = document.querySelectorAll('.kr-name');
+  const weights = document.querySelectorAll('.kr-weight');
+  const krs = [];
+  names.forEach((n,i) => {
+    if (n.value.trim()) {
+      krs.push({ name: n.value.trim(), weight: parseFloat(weights[i].value)||1, progress: 0 });
+    }
+  });
+  if (krs.length === 0) { alert('Key Resultを1つ以上入力してください'); return; }
+  okrs.push({ id: Date.now(), objective: obj, krs });
+  save();
+  render();
+  // reset
+  document.getElementById('objInput').value = '';
+  document.querySelectorAll('.kr-name').forEach(n=>n.value='');
+  document.querySelectorAll('.kr-weight').forEach(w=>w.value='1');
+  const container = document.getElementById('krInputs');
+  const extras = container.querySelectorAll('.flex.gap-2');
+  extras.forEach((el,i)=>{ if(i>=3) el.remove(); });
+}
+
+function updateProgress(okrId, krIdx, val) {
+  const okr = okrs.find(o=>o.id===okrId);
+  if (!okr) return;
+  okr.krs[krIdx].progress = Math.max(0, Math.min(100, parseFloat(val)||0));
+  save();
+  render();
+}
+
+function removeOKR(id) {
+  okrs = okrs.filter(o=>o.id!==id);
+  save();
+  render();
+}
+
+function save() { localStorage.setItem('okr_data', JSON.stringify(okrs)); }
+
+function objProgress(okr) {
+  const totalW = okr.krs.reduce((s,k)=>s+k.weight,0);
+  if (totalW===0) return 0;
+  return okr.krs.reduce((s,k)=>s+(k.progress*k.weight),0)/totalW;
+}
+
+function scoreColor(p) {
+  if (p >= 70) return 'text-green-400';
+  if (p >= 40) return 'text-yellow-400';
+  return 'text-red-400';
+}
+
+function barColor(p) {
+  if (p >= 70) return '#34d399';
+  if (p >= 40) return '#f59e0b';
+  return '#f87171';
+}
+
+function render() {
+  const list = document.getElementById('okrList');
+  if (okrs.length === 0) {
+    list.innerHTML = '<div class="text-gray-500 text-center py-8">OKRをまだ登録していません</div>';
+    return;
+  }
+  list.innerHTML = okrs.map(okr => {
+    const op = objProgress(okr);
+    return `
+    <div class="bg-gray-800 rounded-xl p-4">
+      <div class="flex items-start justify-between mb-3">
+        <div class="flex-1">
+          <div class="text-xs text-blue-400 font-semibold uppercase tracking-wide">Objective</div>
+          <div class="text-lg font-bold mt-1">${okr.objective}</div>
+        </div>
+        <div class="flex items-center gap-3 ml-4">
+          <div class="text-right">
+            <div class="text-2xl font-bold ${scoreColor(op)}">${Math.round(op)}%</div>
+            <div class="text-xs text-gray-400">達成率</div>
+          </div>
+          <button onclick="removeOKR(${okr.id})" class="text-gray-500 hover:text-red-400 transition" aria-label="OKR削除">✕</button>
+        </div>
+      </div>
+      <div class="w-full bg-gray-700 rounded-full h-3 mb-4">
+        <div class="h-3 rounded-full transition-all" style="width:${op}%;background:${barColor(op)}"></div>
+      </div>
+      <div class="space-y-3">
+        ${okr.krs.map((kr,ki) => `
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-sm text-gray-300 flex-1 pr-2">${kr.name}</span>
+            <span class="text-xs text-gray-400 mr-2">比重×${kr.weight}</span>
+            <span class="text-sm font-semibold w-10 text-right ${scoreColor(kr.progress)}">${kr.progress}%</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="flex-1 bg-gray-700 rounded-full h-2">
+              <div class="h-2 rounded-full transition-all" style="width:${kr.progress}%;background:${barColor(kr.progress)}"></div>
+            </div>
+            <input type="range" min="0" max="100" value="${kr.progress}"
+              class="w-24" aria-label="${kr.name}の達成率"
+              oninput="updateProgress(${okr.id},${ki},this.value)">
+          </div>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// init with demo data
+if (okrs.length === 0) {
+  okrs.push({
+    id: 1, objective: 'Q3の売上目標を達成する',
+    krs: [
+      { name: '新規顧客20社を獲得する', weight: 2, progress: 60 },
+      { name: 'リピート率を80%に向上させる', weight: 1, progress: 45 },
+      { name: '月次売上1000万円を達成する', weight: 3, progress: 75 },
+    ]
+  });
+  save();
+}
+render();
+</script>
+</body>
+</html>
